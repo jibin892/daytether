@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.personalhealth.core.model.RoutineGroup
 import com.personalhealth.core.model.Kind
+import com.personalhealth.core.model.localizedCopy
 
 /** Insets of the usable side of a separating hinge, in the physical window's coordinates. */
 val LocalPickerPane = staticCompositionLocalOf { PaddingValues(0.dp) }
@@ -73,7 +74,7 @@ val LocalModalBackdropBlurRequest = staticCompositionLocalOf<((Boolean) -> Unit)
                 Text(visibleTitle, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 headerAction?.invoke()
             }
-            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
+            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(key(title) { rememberScrollState() }),
                 verticalArrangement = Arrangement.spacedBy(6.dp), content = body)
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = colors.outlineVariant)
@@ -148,15 +149,18 @@ val LocalModalBackdropBlurRequest = staticCompositionLocalOf<((Boolean) -> Unit)
         var expanded by rememberSaveable { mutableStateOf<RoutineGroup?>(if (chosen) kind.group else groups.first()) }
         var search by rememberSaveable { mutableStateOf("") }
         val query = search.trim()
-        val matches = remember(query) { Kind.entries.filter {
-            it.label.contains(query, true) || it.defaultTitle.contains(query, true) || it.group.label.contains(query, true) ||
+        val language = LocalAppLanguage.current
+        val matches = remember(query, language) {
+            fun matchesTerm(term: String) = term.contains(query, true) || localizedCopy(term, language).contains(query, true)
+            Kind.entries.filter {
+                matchesTerm(it.label) || matchesTerm(it.defaultTitle) || matchesTerm(it.group.label) ||
                 when (it) {
                     Kind.MEAL -> listOf("Breakfast", "Dinner", "Food")
                     Kind.EXAM -> listOf("Student", "Test", "School", "University")
                     Kind.ASSIGNMENT -> listOf("Student", "Submission", "Homework", "Project due", "School")
                     Kind.DIET -> listOf("Nutrition", "Meal plan", "Bodybuilding", "Food schedule")
                     else -> emptyList()
-                }.any { term -> term.contains(query, true) }
+                }.any(::matchesTerm)
         } }
         val choose: (Kind) -> Unit = { item -> chosen = true; open = false; change(item) }
         PickerPanel("Routine type", { open = false }) {
@@ -186,7 +190,7 @@ val LocalModalBackdropBlurRequest = staticCompositionLocalOf<((Boolean) -> Unit)
             if (query.isNotEmpty() && matches.isEmpty()) {
                 Caption("No matching routine type")
                 OutlinedButton(onClick = { choose(Kind.CUSTOM); onCustomName(query) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Use “$query” as a custom routine")
+                    Text(appTextFormat("Use “%s” as a custom routine", query))
                 }
             }
         }
@@ -200,10 +204,11 @@ val LocalModalBackdropBlurRequest = staticCompositionLocalOf<((Boolean) -> Unit)
         val style = MaterialTheme.typography.titleSmall
         // Icon, padding and gap are the same width whether or not the item is selected.
         val textWidth = with(density) { ((maxWidth - 6.dp) / 2 - 57.dp).roundToPx() }
-        val rows = remember(items, textWidth, measure, style, density) {
+        val language = LocalAppLanguage.current
+        val rows = remember(items, textWidth, measure, style, density, language) {
             val result = mutableListOf<List<Kind>>()
             var i = 0
-            fun fits(item: Kind) = measure.measure(item.label, style, softWrap = false).size.width <= textWidth
+            fun fits(item: Kind) = measure.measure(localizedCopy(item.label, language), style, softWrap = false).size.width <= textWidth
             while (i < items.size) {
                 val pair = i + 1 < items.size && fits(items[i]) && fits(items[i + 1])
                 val end = i + if (pair) 2 else 1

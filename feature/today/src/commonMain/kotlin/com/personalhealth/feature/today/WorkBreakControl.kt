@@ -208,15 +208,14 @@ fun WorkBreakControl(plan: Plan, now: Long, open: Boolean, show: (Boolean) -> Un
             alert = true
             ring = false
         }
-        key(addingDailyBreak) {
-          PickerPanel(if (addingDailyBreak) "Add break" else "Your breaks", ::closePlan, footer = {
+        PickerPanel(if (addingDailyBreak) "Add break" else "Your breaks", ::closePlan, footer = {
             if (addingDailyBreak) FormActionRow("Add break", draft != null && days.isNotEmpty() && times.isNotEmpty(), ::cancelAdd) {
                 if (draft != null && saveScheduledBreak(draft)) addingDailyBreak = false
             } else FormActionRow("Add another break", true, ::closePlan, "Done") {
                 resetDraft()
                 addingDailyBreak = true
             }
-          }) {
+        }) {
             if (!addingDailyBreak) {
                 dailyBreaks.forEach { routine ->
                     val repeat = if (routine.days.isEmpty()) dateLabel(routine.start) else breakDays(routine.days, plan.prefs.language)
@@ -242,7 +241,6 @@ fun WorkBreakControl(plan: Plan, now: Long, open: Boolean, show: (Boolean) -> Un
                 else if (alert && !ring && !alertsAllowed) TextButton(onClick = enableAlerts) { Text(com.personalhealth.core.ui.appText("Enable notifications")) }
                 if (days.isEmpty()) Caption("Choose at least one day.")
             }
-          }
         }
     }
 

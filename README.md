@@ -55,7 +55,7 @@ Choose English, Malayalam, Arabic or Hindi on the welcome screen. **Get started*
 
 Under **Me → Manage data**, **Export full backup** saves the complete on-device plan as a JSON file, including family profiles, routines, reminder settings, notes and recorded history. **Import backup** lets you choose a Daytether backup and review its contents before replacing the current plan. Notification permissions and device-specific alarm sound choices are managed by Android or iOS and may need to be set again after a restore. **Share recorded history** remains a separate text-sharing option.
 
-On Today, expand a scheduled item to log it. **Skip or snooze** shows the exact time the postponed reminder will fire. The progress ring counts completed reminders and shows skips separately. An early completion or skip asks for confirmation with the person, date and time. **Undo skip** restores the most recently skipped occurrence and its previous snooze time.
+On Today, expand a scheduled item to log it. The options menu shows when a snoozed reminder will return. The progress ring counts completed reminders and shows skips separately. Early completion asks for confirmation with the person, date and time. Skip becomes available when an eligible reminder is due. **Undo skip** restores the most recently skipped occurrence and its previous snooze time.
 
 The **Add a routine** button on Plan and Today opens the editor. Tap **Choose a type** to browse 32 presets and a custom option across daily life, movement and fitness, work and study, mind and downtime, family and home, and health care. Search by type or suggested activity, or use a search with no matches as the name of a custom routine. For a child, health care appears first.
 
@@ -67,13 +67,13 @@ For a nutrition schedule, choose **Daily life → Diet plan**. Name the plan and
 
 Choose **Meals** during onboarding or under **Daily life** in the routine editor. Select Breakfast, Lunch, or Dinner and tap its time to edit it. Each selected meal gets its own routine and food-energy log. The meal name appears in notifications when notification details are enabled. For shift meals or snacks, use **Use a custom meal instead**.
 
-Under **Schedule options → Repeat**, choose **Once**, **Every day**, or **Choose days**. Tap individual weekdays, or use the Weekdays and Weekends shortcuts. Changes take effect when you save.
+Under **More schedule settings → Repeat**, choose **Once**, **Every day**, or **Choose days**. Tap individual weekdays, or use the Weekdays and Weekends shortcuts. Changes take effect when you save.
 
 **Went to bed** on Today records the time a person went to bed. Use **Finished winding down** for a bedtime routine completed before bed. **Woke up** records the actual waking time. The sleep log appears on Today for the device owner, on Family for the selected person, and in History. It shows elapsed time between a bedtime and the next recorded wake-up on the same or following day. If the owner opens Daytether again after a scheduled bedtime, the sleep log keeps the latest open on this device. When there is a later wake-up, the log can show the interval from that open. An app open cannot establish sleep onset or duration. Tracking stops at a logged or scheduled wake-up, or after 12 hours when no wake-up is scheduled. Change this under **Me → Note when I open this app after bedtime**.
 
 **Today** counts down to the next routine and shows both ends of a scheduled window. **Coming up** shows the next three open reminders after today, including later one-off events. Use a routine’s completion button to record the current date and time. Early completion asks for confirmation. Use **Record with details** for a different time, amount, caregiver or note.
 
-For breaks during a desk job, study session, or shift, go to **Today → Work breaks**. Tap **Set up**, choose a break type and select **Notification** or **Ringing alarm**. Set the interval and session length, check the first alert time, then tap **Start session**. During a session, Today counts down to the next break and shows its local time. If no more alerts are scheduled, the counter shows the time left in the session. **Manage** lets you change the alert style. **Stop alarm** silences that break, **Took a break** starts a fresh interval, and **End session** cancels the remaining alerts. Breaks respect paused days and quiet hours. For a night shift you can allow alerts during quiet hours for that session.
+Open **Today → Break reminders** and choose **At set times** to schedule multiple breaks on selected days. Choose **During work** to start an interval timer or set up regular work hours. The preview shows the first alert and explains when quiet hours block a session.
 
 The background follows the device owner’s personal routines. Sage in light mode and pine in dark mode mean every routine due so far today has been logged as done. From 8:00 PM local time, fewer than 25% of due personal reminders completed gives a soft rose tint in light mode or muted garnet in dark mode. The rose palette also appears after two consecutive scheduled days with no completions while today has none. Other days use pearl in light mode and graphite in dark mode. Family members, clinical routines, and paused days do not count. A reminder window runs until its end time.
 
@@ -107,6 +107,18 @@ Open the project root in Android Studio and sync Gradle. On macOS with Xcode ins
 ./gradlew projects
 ./gradlew :androidApp:assembleDebug :shared:testAndroidHostTest
 ./gradlew :shared:linkDebugFrameworkIosArm64 :shared:linkDebugFrameworkIosSimulatorArm64
-./gradlew :shared:iosSimulatorArm64Test
+./gradlew :shared:allTests :core:data:allTests
 open iosApp/iosApp.xcodeproj
 ```
+
+### Mobile UI checks
+
+With a disposable Android emulator running on API 29 or later, run the Android suite in its own application ID. This keeps the test plan separate from an installed copy of Daytether.
+
+```sh
+./gradlew -PisolatedUiTests=true :androidApp:connectedDebugAndroidTest
+```
+
+The Android and iOS simulator journeys exercise setup, navigation, weekly progress, reminder preferences, meals, breaks and appearance in English, Malayalam, Arabic and Hindi. They use in-memory plans. The iOS tests also exercise enlarged Malayalam text and a two-person weekly report.
+
+Android delivery tests can skip when notification or full-screen access is unavailable. Check the skipped count before treating delivery as verified. On a physical phone, also check the lock screen, Do Not Disturb or Focus, Live Activities or live updates, backup file selection and contact sharing with a test profile.

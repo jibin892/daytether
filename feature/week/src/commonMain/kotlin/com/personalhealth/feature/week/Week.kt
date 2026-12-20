@@ -12,6 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import com.personalhealth.core.model.*
 import com.personalhealth.core.domain.*
 import com.personalhealth.core.ui.*
@@ -21,10 +24,14 @@ private data class DayProgress(val date: String, val completed: Int)
 @Composable fun Week(plan:Plan,date:String, select:(String)->Unit, review:(Due)->Unit) {
     val start=shiftDay(date,1-weekday(date))
     val days=remember(start){(0..6).map{shiftDay(start,it)}}
-    val agenda=remember(plan,days){days.associateWith{dueForDay(plan,it)}}
     var progressPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var showProgressPeople by rememberSaveable { mutableStateOf(false) }
     val progressPerson = plan.people.firstOrNull { it.id == progressPersonId }
+    val agenda = remember(plan, days, progressPerson?.id) {
+        days.associateWith { day ->
+            dueForDay(plan, day).filter { progressPerson == null || it.routine.person == progressPerson.id }
+        }
+    }
     val progressDays = remember(plan.records,days,progressPerson?.id) {
         days.map { day ->
             DayProgress(day,plan.records.count { entry ->
@@ -111,18 +118,18 @@ private data class DayProgress(val date: String, val completed: Int)
                 val skippedCount=times.count { byKey[it.key]?.outcome==Outcome.SKIPPED }
                 val remaining=times.size-completedCount-skippedCount
                 val detail=listOfNotNull(
-                    "${times.size} reminders",
+                    appTextFormat("%s reminders", times.size),
                     plan.name(first.routine.person),
-                    completedCount.takeIf { it>0 }?.let { "$it recorded" },
-                    skippedCount.takeIf { it>0 }?.let { "$it skipped" },
-                    remaining.takeIf { it>0 }?.let { "$it remaining" },
+                    completedCount.takeIf { it>0 }?.let { appTextFormat("%s recorded", it) },
+                    skippedCount.takeIf { it>0 }?.let { appTextFormat("%s skipped", it) },
+                    remaining.takeIf { it>0 }?.let { appTextFormat("%s remaining", it) },
                 ).joinToString(" · ")
                 RoutineListRow(first.routine.kind.symbol(),first.title,detail,
                     { expandedGroup=if(expanded) "" else groupKey },expanded=expanded)
                 if(expanded) for(item in times) key(item.key) {
                     val record=byKey[item.key]
                     val status=record?.let { if(it.outcome==Outcome.DONE) "Recorded" else "Skipped" }
-                    val time=clockText(minuteAt(item.millis))
+                    val time=appText(clockText(minuteAt(item.millis)))
                     if(record==null && (date<=today() || item.routine.kind==Kind.ASSIGNMENT))
                         RoutineListRow(Symbol.Clock,time,"Review this reminder",{review(item)})
                     else Identity(Symbol.Clock,time,status ?: "Scheduled",Modifier.padding(vertical=3.dp))
@@ -131,17 +138,19 @@ private data class DayProgress(val date: String, val completed: Int)
                 val item=first
                 val record=byKey[item.key]
                 val status=record?.let { if(it.outcome==Outcome.DONE) "Recorded" else "Skipped" }
-                val detail=listOfNotNull(clockText(minuteAt(item.millis)),plan.name(item.routine.person),status).joinToString(" · ")
+                val detail=listOfNotNull(appText(clockText(minuteAt(item.millis))),plan.name(item.routine.person),status?.let { appText(it) }).joinToString(" · ")
                 if(record==null && (date<=today() || item.routine.kind==Kind.ASSIGNMENT))
                     RoutineListRow(item.routine.kind.symbol(),item.title,detail,{review(item)})
                 else Identity(item.routine.kind.symbol(),item.title,detail,Modifier.padding(vertical=5.dp))
             }
         }
     }
-    val recorded=plan.records.filter { today(it.at) in days && it.outcome==Outcome.DONE }
+    val recorded = plan.records.filter {
+        today(it.at) in days && it.outcome == Outcome.DONE && (progressPerson == null || it.person == progressPerson.id)
+    }
     if(recorded.isNotEmpty()) Panel {
         SectionTitle("Recorded this week")
-        Caption("${recorded.size} activities across ${recorded.distinctBy { today(it.at) }.size} days")
+        Caption(appTextFormat("%s activities across %s days", recorded.size, recorded.distinctBy { today(it.at) }.size))
         val water=recorded.filter { it.kind==Kind.WATER && it.unit=="mL" }.sumOf { it.amount?:0.0 }
         val movement=recorded.filter { it.kind.group==RoutineGroup.MOVE && it.unit=="min" }.sumOf { it.amount?:0.0 }
         val food=recorded.filter { (it.kind==Kind.MEAL || it.kind==Kind.DIET) && it.unit=="kcal" }.sumOf { it.amount?:0.0 }
@@ -172,7 +181,9 @@ private fun ProgressChart(days:List<DayProgress>,selectedDate:String) {
     val colors=MaterialTheme.colorScheme
     val maxCount=days.maxOfOrNull { it.completed }?.coerceAtLeast(1) ?: 1
     val maxBarHeight=76.dp
-    val chartHeight=116.dp
+    val language = LocalAppLanguage.current
+    val numberHeight = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
+    val chartHeight = maxBarHeight + numberHeight + 20.dp
     Box(Modifier.fillMaxWidth().height(chartHeight)) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke=1.dp.toPx()
@@ -186,13 +197,12 @@ private fun ProgressChart(days:List<DayProgress>,selectedDate:String) {
                 val selected=day.date==selectedDate
                 val fraction=day.completed.toFloat()/maxCount
                 val barHeight=maxBarHeight*fraction
-                val labelY=if(day.completed==0) 86.dp else
-                    (24.dp+maxBarHeight*(1f-fraction)-18.dp).coerceAtLeast(0.dp)
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                val description = appText(dateLabel(day.date)) + " · " + appTextFormat("%s recorded", day.completed)
+                Box(Modifier.weight(1f).fillMaxHeight().clearAndSetSemantics { contentDescription = description }) {
                     if(day.completed>0) Box(Modifier.align(Alignment.BottomCenter).padding(bottom=8.dp)
                         .fillMaxWidth(.46f).height(barHeight).clip(RoundedCornerShape(8.dp))
                         .background(if(selected) colors.primary else colors.primary.copy(alpha=.48f)))
-                    Text(day.completed.toString(),Modifier.align(Alignment.TopCenter).offset(y=labelY),
+                    Text(day.completed.toString(),Modifier.align(Alignment.BottomCenter).padding(bottom=barHeight + 12.dp),
                         style=MaterialTheme.typography.labelSmall,
                         color=if(selected) colors.primary else colors.onSurfaceVariant)
                 }
@@ -204,7 +214,7 @@ private fun ProgressChart(days:List<DayProgress>,selectedDate:String) {
             val selected=day.date==selectedDate
             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,
                 verticalArrangement=Arrangement.spacedBy(1.dp)) {
-                Text(listOf("M","T","W","T","F","S","S")[weekday(day.date)-1],
+                Text(localizedWeekdayShort(weekday(day.date)-1, language),
                     style=MaterialTheme.typography.labelSmall,color=if(selected) colors.primary else colors.onSurfaceVariant)
                 Text(day.date.takeLast(2).toInt().toString(),style=MaterialTheme.typography.labelSmall,
                     color=if(selected) colors.primary else colors.onSurfaceVariant)
